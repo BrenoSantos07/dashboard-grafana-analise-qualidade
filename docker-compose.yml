@@ -1,0 +1,30 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: qa-metrics-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: grafana
+      POSTGRES_PASSWORD: grafana_password_troque_isso
+      POSTGRES_DB: qa_metrics
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  grafana:
+    image: grafana/grafana-oss:11.2.0
+    container_name: qa-metrics-grafana
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafanadata:/var/lib/grafana
+
+volumes:
+  pgdata:
+  grafanadata:

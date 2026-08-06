@@ -1,0 +1,28 @@
+name: Sync Azure Boards
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'  # a cada 5 minutos
+  workflow_dispatch:       # permite rodar manualmente
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar dependências
+        run: pip install -r requirements.txt
+
+      - name: Executar sync
+        env:
+          AZURE_ORG: ${{ secrets.AZURE_ORG }}
+          AZURE_PROJECT: ${{ secrets.AZURE_PROJECT }}
+          AZURE_AREA_PATH: ${{ secrets.AZURE_AREA_PATH }}
+          AZURE_PAT: ${{ secrets.AZURE_PAT }}
+          DB_DSN: ${{ secrets.DB_DSN }}
+        run: python extract_azure_devops.py
