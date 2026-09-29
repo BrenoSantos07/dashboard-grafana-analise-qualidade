@@ -190,7 +190,7 @@ python registrar_deploy.py --id 4045 --data 2026-08-05
 python registrar_deploy.py --listar
 ```
 
-Em produção, `sync.sh` + cron (ou o workflow `.github/workflows/sync.yml`) substitui a execução manual, rodando a cada 5 minutos.
+Em produção, `sync.sh` + cron (ou o workflow `.github/workflows/sync.yml`) substitui a execução manual, rodando a cada 5 minutos. Neste repositório o workflow está configurado apenas com `workflow_dispatch` (execução manual); para reativar o agendamento, adicione `schedule: - cron: '*/5 * * * *'` no bloco `on:`.
 
 ---
 
