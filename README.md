@@ -92,12 +92,15 @@ Cada work item é classificado pelas **tags** do Azure DevOps:
 | `MELHORIA` | Melhoria |
 | (sem nenhuma dessas) | Ignorado — não entra no dashboard |
 
+Uma segunda tag opcional define a **área** do card: `FRONTEND`, `BACKEND`, `ANDROID`, `IOS` ou `RPA` (sem nenhuma delas, `sem_area`).
+
 E o **status** é inferido pela coluna do board (`System.BoardColumn`), sem nenhuma ação manual além de mover o card:
 
 | Coluna do board contém | O que acontece |
 |---|---|
-| `"homologa"` | Card tratado como **fechado** nas métricas |
-| `"produção"` | **Deploy registrado automaticamente** na tabela `deploys`, uma vez por dia por card |
+| `"testado"` | QA validou a correção: grava `corrigido_em` (a primeira vez que é visto) |
+| `"homologa"` | Card tratado como **fechado** nas métricas (fila de deploy) |
+| `"produção"` | **Deploy registrado automaticamente** na tabela `deploys`, uma vez por card |
 | Qualquer outra coluna ativa | Card contado nos KPIs de "abertos" |
 | Card removido do filtro (sem tag / fora do board) | Removido do banco no próximo sync |
 
@@ -118,10 +121,12 @@ Schema criado automaticamente (`CREATE TABLE IF NOT EXISTS`) na primeira execuç
 | `id` | INTEGER PK | ID do work item no Azure (mesmo ID do board) |
 | `titulo` | TEXT | Título do card |
 | `tipo` | TEXT | `bug`, `incidente`, `melhoria` ou `sem_classificacao` |
+| `area` | TEXT | `frontend`, `backend`, `android`, `ios`, `rpa` ou `sem_area` (pela tag) |
 | `estado` | TEXT | Estado nativo do Azure (`Active`, `New`, `Closed`, etc.) |
 | `criado_em` | TIMESTAMPTZ | Data de criação no Azure |
 | `fechado_em` | TIMESTAMPTZ | Data de fechamento no Azure (se houver) |
 | `coluna_board` | TEXT | Coluna visual do board no momento do último sync |
+| `corrigido_em` | TIMESTAMPTZ | Quando o card foi visto pela primeira vez na coluna de teste validado |
 | `atualizado_em` | TIMESTAMPTZ | Timestamp do último sync que tocou esse registro |
 
 Upsert via `INSERT ... ON CONFLICT (id) DO UPDATE` — cada sync atualiza o item existente em vez de duplicar.
@@ -131,7 +136,7 @@ Upsert via `INSERT ... ON CONFLICT (id) DO UPDATE` — cada sync atualiza o item
 | Coluna | Tipo | Descrição |
 |---|---|---|
 | `id` | SERIAL PK | ID interno do registro de deploy |
-| `work_item_id` | INTEGER FK → `work_items.id` | Qual card foi para produção |
+| `work_item_id` | INTEGER FK → `work_items.id` (`ON DELETE CASCADE`) | Qual card foi para produção |
 | `deploy_em` | TIMESTAMPTZ | Data/hora do deploy |
 | `observacao` | TEXT | Automático (`"Auto: entrou em produção"`) ou manual, via `registrar_deploy.py` |
 
@@ -147,10 +152,10 @@ Todos os painéis consultam as tabelas diretamente via SQL no datasource Postgre
 |---|---|
 | Bugs / Incidentes / Melhorias Abertos | KPIs em tempo quase real por tipo |
 | Total Abertos | Soma dos três tipos |
-| Tempo médio para fechar | Média de dias entre criação e entrada em homologação |
+| Tempo médio para fechar | Média de dias entre a criação e a validação pelo QA (`corrigido_em`) |
 | Distribuição dos cards abertos | Pizza com proporção por tipo |
 | Novos cards por mês | Volume de cards criados por tipo em cada mês |
-| Cards fechados | Lista: ID, título, tipo, data de criação, data de entrada em homologação |
+| Cards fechados | Lista: ID, título, tipo, data de criação, data em que foi corrigido |
 | Deploys realizados | Lista: ID, título, tipo, data de deploy |
 
 ---
@@ -184,6 +189,9 @@ cp env.example .env
 # Rodar sync manualmente
 python extract_azure_devops.py
 
+# Corrigir datas de cards antigos pelo histórico do Azure (somente leitura)
+python backfill_datas_reais.py
+
 # Registrar deploy manualmente (quando o board não refletir automaticamente)
 python registrar_deploy.py --id 4045
 python registrar_deploy.py --id 4045 --data 2026-08-05
@@ -201,6 +209,8 @@ Em produção, `sync.sh` + cron (ou o workflow `.github/workflows/sync.yml`) sub
 - **Upsert idempotente em vez de append-only** — como o board muda de estado (card volta de coluna, tag é removida), gravar por `ON CONFLICT DO UPDATE` mantém o banco consistente com o estado atual sem precisar de lógica de reconciliação separada.
 - **GitHub Actions em vez de um servidor dedicado** — para o volume de dados (um sync a cada 5 min, poucas dezenas de work items), um cron serverless é mais barato e sem manutenção que manter um worker rodando.
 - **Deploys em tabela separada** — desacopla "o card existe e está em tal coluna" de "o card foi implantado em produção", permitindo histórico de deploys sem sobrescrever o estado do work item.
+- **Datas reais pelo histórico, não pela data do sync** — quando um lote de cards antigos ganha tag, o sync os vê "pela primeira vez" e, sem cuidado, gravaria "hoje" como data de deploy/correção, distorcendo o tempo médio. Por isso o sync só registra transições de cards que já existiam no banco, e `backfill_datas_reais.py` recupera a data verdadeira pela API de revisões (`/workitems/{id}/updates`), sem escrever nada no Azure.
+- **Marco de "corrigido" definido pelo fluxo do time, não pelo nome da coluna** — o `ClosedDate` do Azure também é preenchido em cancelamentos, e "homologação" costuma ser só fila de deploy. Usar a coluna em que o QA valida a correção dá uma métrica de tempo de correção que reflete o trabalho real.
 
 ---
 
