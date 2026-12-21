@@ -4,6 +4,10 @@ Pipeline que extrai bugs, incidentes e melhorias de um board no **Azure Boards**
 
 Este repositório é uma versão genérica/portfólio de um projeto que rodou em produção monitorando o board de QA de uma equipe real. Nomes de organização, projeto e URLs foram removidos; a arquitetura e o código de extração/automação são os mesmos.
 
+![Dashboard de qualidade no Grafana: KPIs de bugs, incidentes e melhorias abertos, distribuição por tipo e novos cards por mês](docs/dashboard.png)
+
+*Exemplo do dashboard gerado pelo pipeline (valores agregados, sem dados identificáveis).*
+
 ---
 
 ## Sumário
